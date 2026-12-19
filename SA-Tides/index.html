@@ -87,8 +87,7 @@ button:hover { border-color: var(--water); }
 .daynav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .daynav button { padding: 8px 12px; }
 .chartwrap { position: relative; }
-.chartwrap { overflow-x: auto; }
-#chart { display: block; width: 100%; min-width: 620px; height: auto; touch-action: pan-x pan-y; }
+#chart { display: block; width: 100%; height: auto; touch-action: pan-y; }
 #chart text { font-family: var(--body); font-size: 12px; fill: var(--muted); }
 #chart .grid { stroke: var(--rule); stroke-width: 1; }
 #chart .area { fill: var(--water-soft); }
@@ -170,7 +169,7 @@ td.range { white-space: nowrap; }
     <div class="chartwrap">
       <svg id="chart" viewBox="0 0 820 320" role="img" aria-labelledby="chart-desc"><desc id="chart-desc"></desc></svg>
     </div>
-    <p id="readout">Move over the chart to read the height at any time.</p>
+    <p id="readout">Touch the chart to read the height at any time.</p>
   </section>
 
   <section class="panel">
@@ -289,7 +288,8 @@ function renderNow() {
 }
 
 /* ---------- Day chart ---------- */
-const W = 820, H = 320, M = { l: 44, r: 16, t: 34, b: 34 };
+let W = 820, H = 320; // set to the chart's real pixel size on each draw, so text stays readable on a phone
+const M = { l: 40, r: 12, t: 34, b: 34 };
 let chartModel = null;
 function el(name, attrs, text) {
   const n = document.createElementNS(SVG, name);
@@ -305,6 +305,8 @@ function renderChart() {
   const x = (t) => M.l + ((t - t0) / (t1 - t0)) * (W - M.l - M.r);
   const y = (h) => H - M.b - (Math.max(0, h) / top) * (H - M.t - M.b);
   const svg = $("chart");
+  W = Math.max(300, Math.round(svg.parentNode.clientWidth || 820)); H = W < 560 ? 280 : 320;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   [...svg.querySelectorAll(":scope > :not(desc)")].forEach((n) => n.remove());
 
   for (let h = 0; h <= top + 1e-9; h += 0.5) {
@@ -312,7 +314,7 @@ function renderChart() {
     svg.append(el("text", { x: M.l - 8, y: y(h) + 4, "text-anchor": "end" }, h.toFixed(1)));
   }
   svg.append(el("text", { x: M.l - 8, y: 14, "text-anchor": "end" }, "m"));
-  for (let hr = 0; hr <= 24; hr += 3) {
+  for (let hr = 0, step = W < 560 ? 6 : 3; hr <= 24; hr += step) {
     const t = t0 + hr * HOUR; if (t > t1) break;
     const p = parts(t);
     const lab = hr === 24 ? "" : p.hour === 0 ? "12 am" : p.hour === 12 ? "12 pm" : p.hour < 12 ? `${p.hour} am` : `${p.hour - 12} pm`;
@@ -348,7 +350,7 @@ function renderChart() {
   $("date").value = state.day;
   $("readout").innerHTML = isDodge(st, range)
     ? `<span class="pill">${smallLabel(st)}</span> The water moves only ${m2(range)} m all day.`
-    : "Move over the chart to read the height at any time.";
+    : "Touch the chart to read the height at any time.";
 }
 function probeAt(clientX) {
   if (!chartModel) return;
@@ -409,6 +411,7 @@ function start(saved = {}) {
   render();
   setInterval(() => { renderNow(); if (state.day === dayKey(Date.now())) { const keep = $("readout").innerHTML; renderChart(); $("readout").innerHTML = keep; } }, 60000);
 }
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(renderChart, 150); });
 hot?.ready ? hot.ready((d) => start(d ?? {})) : start(hot?.data ?? {});
 </script>
 </body>
