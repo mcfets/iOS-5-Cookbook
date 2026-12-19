@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>South Australia tides</title>
+<meta name="claude:search" content="Tide predictions for eleven South Australian tide gauges across Gulf St Vincent, Spencer Gulf and the open coast. Pick a port and a day to see the tide curve, the times and heights of high and low water, and a seven-day outlook that flags dodge tides. A tide table and tide chart app with a teal chart on a pale sea-glass page, computed in the browser from harmonic constants.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a harbour noticeboard. One column, summary first (water now), then the day's curve, then the week as a tide table. */
+:root {
+  --paper: #eef3f1;      /* sea-glass page */
+  --panel: #ffffff;
+  --ink: #10262e;        /* deep gulf navy */
+  --muted: #56707a;
+  --rule: #d3dedb;
+  --water: #0f7c86;      /* teal: the curve, links, focus */
+  --water-soft: #cfe6e6;
+  --high: #a8540f;       /* ochre: high water marks */
+  --low: #2b5c9a;        /* blue: low water marks */
+  --dodge-bg: #f4e4c4;
+  --dodge-ink: #6b4a07;
+  --display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #0b1a20; --panel: #12262e; --ink: #e4eeec; --muted: #8fa9b0; --rule: #24404a;
+    --water: #4fc3c9; --water-soft: #17414a; --high: #f0a558; --low: #86b4ee;
+    --dodge-bg: #4a3a12; --dodge-ink: #f6dc9c;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0b1a20; --panel: #12262e; --ink: #e4eeec; --muted: #8fa9b0; --rule: #24404a;
+  --water: #4fc3c9; --water-soft: #17414a; --high: #f0a558; --low: #86b4ee;
+  --dodge-bg: #4a3a12; --dodge-ink: #f6dc9c;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 400 16px/1.5 var(--body); font-variant-numeric: tabular-nums;
+}
+main { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; display: flex; flex-direction: column; gap: 20px; }
+h1, h2 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 18px; font-weight: 700; }
+a { color: var(--water); }
+:focus-visible { outline: 2px solid var(--water); outline-offset: 2px; }
+
+header { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; justify-content: space-between; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.field label { font-size: 13px; color: var(--muted); }
+select, input[type="date"], button {
+  font: inherit; color: var(--ink); background: var(--panel);
+  border: 1px solid var(--rule); border-radius: 8px; padding: 8px 12px; min-height: 40px;
+}
+select { max-width: 100%; font-weight: 500; }
+button { cursor: pointer; font-weight: 500; }
+button:hover { border-color: var(--water); }
+
+.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 20px; }
+
+/* Now */
+.now { display: flex; flex-wrap: wrap; gap: 16px 40px; align-items: center; }
+.now-level { display: flex; flex-direction: column; gap: 2px; }
+.now-level .label { font-size: 13px; color: var(--muted); }
+.now-level .value { font-family: var(--display); font-weight: 700; font-size: 56px; line-height: 1; letter-spacing: -0.02em; }
+.now-level .value small { font-size: 22px; font-weight: 500; margin-left: 4px; }
+.trend { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--water); }
+.trend svg { width: 14px; height: 14px; }
+.next { display: flex; flex-wrap: wrap; gap: 12px 32px; flex: 1; min-width: 240px; }
+.next div { display: flex; flex-direction: column; gap: 2px; border-left: 3px solid var(--rule); padding-left: 12px; }
+.next .hi { border-color: var(--high); }
+.next .lo { border-color: var(--low); }
+.next .k { font-size: 13px; color: var(--muted); }
+.next .v { font-size: 18px; font-weight: 600; }
+.next .s { font-size: 14px; color: var(--muted); }
+
+/* Day chart */
+.dayhead { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.daynav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.daynav button { padding: 8px 12px; }
+.chartwrap { position: relative; }
+.chartwrap { overflow-x: auto; }
+#chart { display: block; width: 100%; min-width: 620px; height: auto; touch-action: pan-x pan-y; }
+#chart text { font-family: var(--body); font-size: 12px; fill: var(--muted); }
+#chart .grid { stroke: var(--rule); stroke-width: 1; }
+#chart .area { fill: var(--water-soft); }
+#chart .curve { fill: none; stroke: var(--water); stroke-width: 2.5; stroke-linejoin: round; }
+#chart .nowline { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 3 4; }
+#chart .hi { fill: var(--high); }
+#chart .lo { fill: var(--low); }
+#chart text.mark { font-weight: 600; font-size: 12.5px; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+#chart text.mark.hi { fill: var(--high); }
+#chart text.mark.lo { fill: var(--low); }
+#chart .probe { stroke: var(--muted); stroke-width: 1; }
+#chart .probedot { fill: var(--panel); stroke: var(--water); stroke-width: 2.5; }
+#readout { min-height: 24px; margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+#readout b { color: var(--ink); font-weight: 600; }
+
+/* Week */
+.weekscroll { overflow-x: auto; margin-top: 12px; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 13px; font-weight: 500; color: var(--muted); padding: 0 12px 8px 0; }
+td { padding: 10px 12px 10px 0; border-top: 1px solid var(--rule); vertical-align: top; }
+tr.sel td { background: color-mix(in srgb, var(--water-soft) 45%, transparent); }
+td.day button { border: 0; background: none; padding: 0; min-height: 0; text-align: left; color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+td.day button:hover { text-decoration-color: var(--water); }
+td.day span { display: block; font-size: 13px; color: var(--muted); }
+.tides { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.tide { white-space: nowrap; }
+.tide i { font-style: normal; font-weight: 600; font-size: 12px; margin-right: 5px; }
+.tide.hi i { color: var(--high); }
+.tide.lo i { color: var(--low); }
+.tide em { font-style: normal; color: var(--muted); margin-left: 5px; }
+.pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--dodge-bg); color: var(--dodge-ink); white-space: nowrap; }
+td.range { white-space: nowrap; }
+
+.notes { font-size: 14px; color: var(--muted); max-width: 68ch; display: flex; flex-direction: column; gap: 8px; }
+.notes p { margin: 0; }
+.notes strong { color: var(--ink); font-weight: 600; }
+.warn { border-left: 3px solid var(--high); padding-left: 12px; color: var(--ink); }
+
+@media (max-width: 480px) {
+  .now-level .value { font-size: 46px; }
+  .panel { padding: 16px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #chart .probedot { transition: opacity .1s; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>South Australia tides</h1>
+    </div>
+    <div class="field">
+      <label for="station">Tide gauge</label>
+      <select id="station"></select>
+    </div>
+  </header>
+
+  <section class="panel now" aria-live="polite">
+    <div class="now-level">
+      <span class="label" id="now-label">Water level now</span>
+      <span class="value"><span id="now-value">–</span><small>m</small></span>
+      <span class="trend" id="now-trend"></span>
+    </div>
+    <div class="next" id="now-next"></div>
+  </section>
+
+  <section class="panel">
+    <div class="dayhead">
+      <h2 id="day-title">Today</h2>
+      <div class="daynav">
+        <button type="button" id="prev" aria-label="Previous day">← Earlier</button>
+        <button type="button" id="today">Today</button>
+        <button type="button" id="next" aria-label="Next day">Later →</button>
+        <input type="date" id="date" aria-label="Choose a date">
+      </div>
+    </div>
+    <div class="chartwrap">
+      <svg id="chart" viewBox="0 0 820 320" role="img" aria-labelledby="chart-desc"><desc id="chart-desc"></desc></svg>
+    </div>
+    <p id="readout">Move over the chart to read the height at any time.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Seven days from <span id="week-from"></span></h2>
+    <div class="weekscroll">
+      <table>
+        <thead><tr><th scope="col">Day</th><th scope="col">High and low water</th><th scope="col">Range</th></tr></thead>
+        <tbody id="week"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="notes">
+    <p class="warn"><strong>Not for navigation.</strong> These are astronomical predictions only. Wind, air pressure and storm surge regularly move South Australian water levels by several tenths of a metre, and more in the upper gulfs. For official tide tables use the <a href="https://www.bom.gov.au/australia/tides/">Bureau of Meteorology</a>.</p>
+    <p id="station-note"></p>
+    <p>Times are Adelaide time (ACST or ACDT) wherever you open this page. Heights are metres above Lowest Astronomical Tide, the datum used on Australian charts.</p>
+    <p><strong>Dodge tide:</strong> in the gulfs the two main half-daily tides, lunar and solar, are almost the same size. Near the Moon's quarters they cancel and the water barely moves for a day or so.</p>
+    <p>Harmonic constants: TICON-4 (Hart-Davis, Dettmering and Seitz, 2025, <a href="https://doi.org/10.17882/109129">doi:10.17882/109129</a>, CC BY 4.0), from Bureau of Meteorology and UHSLC gauge records, via the <a href="https://github.com/openwatersio/tide-database">Neaps tide database</a>. Calculated in your browser with the Neaps tide predictor (MIT).</p>
+  </section>
+</main>
+
+<script type="module">
+import { useStation } from "./vendor/tide-predictor.js";
+import STATIONS from "./stations.js";
+
+const TZ = "Australia/Adelaide";
+const HOUR = 3600e3, DAY = 24 * HOUR;
+const $ = (id) => document.getElementById(id);
+const SVG = "http://www.w3.org/2000/svg";
+
+/* ---------- Adelaide time, independent of the viewer's time zone ---------- */
+const partsFmt = new Intl.DateTimeFormat("en-AU", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+function parts(t) {
+  const o = {};
+  for (const p of partsFmt.formatToParts(new Date(t))) if (p.type !== "literal") o[p.type] = +p.value;
+  return o;
+}
+function offsetMs(t) { // Adelaide minus UTC at instant t
+  const p = parts(t);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(t / 60000) * 60000;
+}
+function dayStart(y, m, d) { // UTC instant of Adelaide midnight starting y-m-d (m is 1 to 12; d may overflow)
+  const wall = Date.UTC(y, m - 1, d);
+  let t = wall - offsetMs(wall);
+  return wall - offsetMs(t);
+}
+function dayKey(t) { const p = parts(t); return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`; }
+function keyStart(key, add = 0) { const [y, m, d] = key.split("-").map(Number); return dayStart(y, m, d + add); }
+function shiftKey(key, n) { return dayKey(keyStart(key, n) + 2 * HOUR); }
+const timeFmt = new Intl.DateTimeFormat("en-AU", { timeZone: TZ, hour: "numeric", minute: "2-digit", hour12: true });
+const fmtTime = (t) => timeFmt.format(new Date(t)).replace(/\s/g, " ").toLowerCase();
+const longDay = new Intl.DateTimeFormat("en-AU", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const shortDay = new Intl.DateTimeFormat("en-AU", { timeZone: TZ, weekday: "short" });
+const shortDate = new Intl.DateTimeFormat("en-AU", { timeZone: TZ, day: "numeric", month: "short" });
+const zoneFmt = new Intl.DateTimeFormat("en-AU", { timeZone: TZ, timeZoneName: "short" });
+const zoneName = (t) => (offsetMs(t) === 10.5 * HOUR ? "ACDT" : "ACST");
+const m2 = (x) => x.toFixed(2);
+function fmtSpan(ms) {
+  const min = Math.max(0, Math.round(ms / 60000));
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min`;
+}
+
+/* ---------- Prediction ---------- */
+const predictors = new Map();
+function predictor(st) {
+  if (!predictors.has(st.id)) predictors.set(st.id, useStation(st)); // heights on the station's chart datum (LAT)
+  return predictors.get(st.id);
+}
+function timeline(st, start, end, stepSec) {
+  return predictor(st).getTimelinePrediction({ start: new Date(start), end: new Date(end), timeFidelity: stepSec }).timeline
+    .map((p) => ({ t: p.time.getTime(), h: p.level }));
+}
+function extremes(st, start, end) {
+  return predictor(st).getExtremesPrediction({ start: new Date(start), end: new Date(end) }).extremes
+    .map((e) => ({ t: e.time.getTime(), h: e.level, high: e.high }));
+}
+const levelAt = (st, t) => predictor(st).getWaterLevelAtTime({ time: new Date(t) }).level;
+const springRange = (st) => st.datums.MHWS - st.datums.MLWS;
+const isDodge = (st, range) => range < 0.3 * springRange(st);
+const smallLabel = (st) => (st.group === "Open coast" ? "Very small range" : "Dodge tide");
+
+/* ---------- State ---------- */
+const state = { station: STATIONS[0].id, day: dayKey(Date.now()) };
+try { const s = localStorage.getItem("sa-tides-station"); if (STATIONS.some((x) => x.id === s)) state.station = s; } catch {}
+const station = () => STATIONS.find((s) => s.id === state.station);
+
+/* ---------- Station picker ---------- */
+const sel = $("station");
+for (const g of [...new Set(STATIONS.map((s) => s.group))]) {
+  const og = document.createElement("optgroup"); og.label = g;
+  for (const s of STATIONS.filter((x) => x.group === g)) og.append(new Option(s.name, s.id));
+  sel.append(og);
+}
+sel.addEventListener("change", () => {
+  state.station = sel.value;
+  try { localStorage.setItem("sa-tides-station", state.station); } catch {}
+  render();
+});
+$("prev").addEventListener("click", () => { state.day = shiftKey(state.day, -1); render(); });
+$("next").addEventListener("click", () => { state.day = shiftKey(state.day, 1); render(); });
+$("today").addEventListener("click", () => { state.day = dayKey(Date.now()); render(); });
+$("date").addEventListener("change", (e) => { if (e.target.value) { state.day = e.target.value; render(); } });
+
+/* ---------- Now panel ---------- */
+function renderNow() {
+  const st = station(), now = Date.now();
+  const h = levelAt(st, now), rising = levelAt(st, now + 5 * 60000) > h;
+  $("now-label").textContent = `Water level now, ${fmtTime(now)} ${zoneName(now)}`;
+  $("now-value").textContent = m2(h);
+  $("now-trend").innerHTML = `<svg viewBox="0 0 14 14" aria-hidden="true"><path d="${rising ? "M7 1 13 11H1Z" : "M7 13 1 3h12Z"}" fill="currentColor"/></svg>${rising ? "Rising" : "Falling"}`;
+  const ex = extremes(st, now, now + 36 * HOUR).filter((e) => e.t > now);
+  const hi = ex.find((e) => e.high), lo = ex.find((e) => !e.high);
+  const card = (e, cls, name) => e ? `<div class="${cls}"><span class="k">Next ${name}</span><span class="v">${fmtTime(e.t)} · ${m2(e.h)} m</span><span class="s">in ${fmtSpan(e.t - now)}${dayKey(e.t) !== dayKey(now) ? ", tomorrow" : ""}</span></div>` : "";
+  const cards = [[hi, "hi", "high water"], [lo, "lo", "low water"]].filter((c) => c[0]).sort((a, b) => a[0].t - b[0].t);
+  $("now-next").innerHTML = cards.map((c) => card(...c)).join("");
+}
+
+/* ---------- Day chart ---------- */
+const W = 820, H = 320, M = { l: 44, r: 16, t: 34, b: 34 };
+let chartModel = null;
+function el(name, attrs, text) {
+  const n = document.createElementNS(SVG, name);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (text != null) n.textContent = text;
+  return n;
+}
+function renderChart() {
+  const st = station(), t0 = keyStart(state.day), t1 = keyStart(state.day, 1);
+  const pts = timeline(st, t0, t1, 600);
+  const ex = extremes(st, t0, t1).filter((e) => e.t >= t0 && e.t < t1);
+  const top = Math.ceil((st.datums.HAT - st.datums.LAT) * 2) / 2; // same scale every day, so dodge days look flat
+  const x = (t) => M.l + ((t - t0) / (t1 - t0)) * (W - M.l - M.r);
+  const y = (h) => H - M.b - (Math.max(0, h) / top) * (H - M.t - M.b);
+  const svg = $("chart");
+  [...svg.querySelectorAll(":scope > :not(desc)")].forEach((n) => n.remove());
+
+  for (let h = 0; h <= top + 1e-9; h += 0.5) {
+    svg.append(el("line", { class: "grid", x1: M.l, x2: W - M.r, y1: y(h), y2: y(h) }));
+    svg.append(el("text", { x: M.l - 8, y: y(h) + 4, "text-anchor": "end" }, h.toFixed(1)));
+  }
+  svg.append(el("text", { x: M.l - 8, y: 14, "text-anchor": "end" }, "m"));
+  for (let hr = 0; hr <= 24; hr += 3) {
+    const t = t0 + hr * HOUR; if (t > t1) break;
+    const p = parts(t);
+    const lab = hr === 24 ? "" : p.hour === 0 ? "12 am" : p.hour === 12 ? "12 pm" : p.hour < 12 ? `${p.hour} am` : `${p.hour - 12} pm`;
+    svg.append(el("line", { class: "grid", x1: x(t), x2: x(t), y1: H - M.b, y2: H - M.b + 5 }));
+    svg.append(el("text", { x: x(t), y: H - 10, "text-anchor": "middle" }, lab));
+  }
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)} ${y(p.h).toFixed(1)}`).join("");
+  svg.append(el("path", { class: "area", d: `${line}L${x(pts.at(-1).t).toFixed(1)} ${y(0)}L${x(pts[0].t).toFixed(1)} ${y(0)}Z` }));
+  svg.append(el("path", { class: "curve", d: line }));
+
+  const now = Date.now();
+  if (now >= t0 && now < t1) {
+    svg.append(el("line", { class: "nowline", x1: x(now), x2: x(now), y1: M.t - 14, y2: H - M.b }));
+    svg.append(el("text", { x: Math.min(W - M.r - 14, Math.max(M.l + 14, x(now))), y: M.t - 20, "text-anchor": "middle" }, "now"));
+  }
+  for (const e of ex) {
+    const cls = e.high ? "hi" : "lo", cx = x(e.t), cy = y(e.h);
+    svg.append(el("circle", { class: cls, cx, cy, r: 4.5 }));
+    const tx = Math.min(W - M.r - 52, Math.max(M.l + 52, cx));
+    svg.append(el("text", { class: `mark ${cls}`, x: tx, y: e.high ? cy - 11 : Math.min(cy + 21, H - M.b - 5), "text-anchor": "middle" }, `${fmtTime(e.t)} · ${m2(e.h)} m`));
+  }
+  const probe = el("g", { visibility: "hidden" });
+  probe.append(el("line", { class: "probe", y1: M.t - 14, y2: H - M.b }), el("circle", { class: "probedot", r: 5 }));
+  svg.append(probe);
+  chartModel = { st, t0, t1, x, y, probe };
+
+  const range = Math.max(...pts.map((p) => p.h)) - Math.min(...pts.map((p) => p.h));
+  $("chart-desc").textContent = `Predicted tide at ${st.name} on ${longDay.format(new Date(t0 + 12 * HOUR))}. ` +
+    ex.map((e) => `${e.high ? "High" : "Low"} water ${m2(e.h)} metres at ${fmtTime(e.t)}`).join(". ") + `. Range ${m2(range)} metres.`;
+  const today = dayKey(Date.now());
+  const rel = state.day === today ? "Today, " : state.day === shiftKey(today, 1) ? "Tomorrow, " : state.day === shiftKey(today, -1) ? "Yesterday, " : "";
+  $("day-title").textContent = rel + longDay.format(new Date(t0 + 12 * HOUR));
+  $("date").value = state.day;
+  $("readout").innerHTML = isDodge(st, range)
+    ? `<span class="pill">${smallLabel(st)}</span> The water moves only ${m2(range)} m all day.`
+    : "Move over the chart to read the height at any time.";
+}
+function probeAt(clientX) {
+  if (!chartModel) return;
+  const { st, t0, t1, x, y, probe } = chartModel, box = $("chart").getBoundingClientRect();
+  const px = ((clientX - box.left) / box.width) * W;
+  const t = Math.min(t1 - 1, Math.max(t0, t0 + ((px - M.l) / (W - M.l - M.r)) * (t1 - t0)));
+  const h = levelAt(st, t);
+  probe.setAttribute("visibility", "visible");
+  probe.firstChild.setAttribute("x1", x(t)); probe.firstChild.setAttribute("x2", x(t));
+  probe.lastChild.setAttribute("cx", x(t)); probe.lastChild.setAttribute("cy", y(h));
+  $("readout").innerHTML = `<b>${fmtTime(t)}</b> · <b>${m2(h)} m</b> at ${st.name}`;
+}
+$("chart").addEventListener("pointermove", (e) => probeAt(e.clientX));
+$("chart").addEventListener("pointerdown", (e) => probeAt(e.clientX));
+
+/* ---------- Week table ---------- */
+function renderWeek() {
+  const st = station(), t0 = keyStart(state.day), tEnd = keyStart(state.day, 7);
+  const ex = extremes(st, t0, tEnd), pts = timeline(st, t0, tEnd, 900);
+  $("week-from").textContent = shortDate.format(new Date(t0 + 12 * HOUR));
+  const today = dayKey(Date.now());
+  const rows = [];
+  for (let i = 0; i < 7; i++) {
+    const key = shiftKey(state.day, i), a = keyStart(key), b = keyStart(key, 1), mid = new Date(a + 12 * HOUR);
+    const hs = pts.filter((p) => p.t >= a && p.t < b).map((p) => p.h);
+    const range = Math.max(...hs) - Math.min(...hs);
+    const tides = ex.filter((e) => e.t >= a && e.t < b).map((e) =>
+      `<span class="tide ${e.high ? "hi" : "lo"}"><i>${e.high ? "HIGH" : "LOW"}</i>${fmtTime(e.t)}<em>${m2(e.h)} m</em></span>`).join("");
+    rows.push(`<tr class="${i === 0 ? "sel" : ""}"><td class="day"><button type="button" data-day="${key}">${key === today ? "Today" : shortDay.format(mid)}</button><span>${shortDate.format(mid)}</span></td>` +
+      `<td><div class="tides">${tides || "No turning points"}</div></td>` +
+      `<td class="range">${m2(range)} m${isDodge(st, range) ? ` <span class="pill">${smallLabel(st)}</span>` : ""}</td></tr>`);
+  }
+  $("week").innerHTML = rows.join("");
+}
+$("week").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-day]");
+  if (b) { state.day = b.dataset.day; render(); $("day-title").scrollIntoView({ block: "nearest" }); }
+});
+
+function renderNote() {
+  const st = station();
+  const lat = Math.abs(st.latitude).toFixed(2), lon = st.longitude.toFixed(2);
+  $("station-note").innerHTML = `<strong>${st.name}</strong> (${lat}° S, ${lon}° E): constants fitted to gauge records from ${st.record[0]} to ${st.record[1]}. ` +
+    `Highest astronomical tide here is ${m2(st.datums.HAT - st.datums.LAT)} m.` +
+    (st.note ? ` The source flags this gauge: “${st.note.toLowerCase()}”, so heights may sit a few centimetres off the official datum; times are unaffected.` : "");
+}
+
+function render() {
+  sel.value = state.station;
+  renderNow(); renderChart(); renderWeek(); renderNote();
+}
+
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ station: state.station, day: state.day }));
+function start(saved = {}) {
+  if (STATIONS.some((s) => s.id === saved.station)) state.station = saved.station;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(saved.day || "")) state.day = saved.day;
+  render();
+  setInterval(() => { renderNow(); if (state.day === dayKey(Date.now())) { const keep = $("readout").innerHTML; renderChart(); $("readout").innerHTML = keep; } }, 60000);
+}
+hot?.ready ? hot.ready((d) => start(d ?? {})) : start(hot?.data ?? {});
+</script>
+</body>
+</html>
