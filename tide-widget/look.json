@@ -1,0 +1,15 @@
+{
+  "level": 3,
+  "use": "personal",
+  "core": "tide height now, rising or falling, next high and next low with times, the place name",
+  "asked": "",
+  "theme": false,
+  "build": "weather",
+  "things": ["tide curve on a chart", "gauge staff on a jetty pile", "tide clock dial", "tide table rows", "channel buoy", "wet sand line"],
+  "ideas": [
+    {"name": "Tide curve", "body": "a filled wave line across the lower half, deep blue water on pale sky", "holds": "the line is the height over the next day, a dot marks now", "detail": "no boats, no foam, no sun", "own": true, "ground": "#EAF3F6 #0B5C7A #0E7C96 #10262E, dark #0B1A22", "type": "default", "rows": "time left, height right, a small up or down triangle", "fit": 5},
+    {"name": "Jetty gauge", "body": "a tall staff at the left that fills with water, sea green on sand", "holds": "the fill is the height now between today's low and high", "detail": "no planks, no ticks beyond low and high", "own": true, "ground": "#F3EEE2 #1F7A6B #134A44 #20302C, dark #14201D", "type": "rounded", "rows": "High or Low word, time, height", "fit": 4},
+    {"name": "Tide clock", "body": "a half ring from low to high with one hand, navy on white", "holds": "the hand angle is the share of time between the last and next turn", "detail": "no numerals, no bezel", "own": false, "ground": "#FFFFFF #1B3A6B #2F6FD0 #101820, dark #10151D", "type": "default", "rows": "two rows, next high and next low", "fit": 3},
+    {"name": "Plain tide card", "body": "white card, ink and gray text, teal icon and line", "holds": "the big number is the height now, a thin line chart shows the day", "detail": "no fill, no ground color", "own": false, "ground": "#FFFFFF #0F7C86 #56707A #10262E, dark #111418", "type": "default", "rows": "time left, height right, colored arrow", "fit": 4, "calm": true}
+  ]
+}
